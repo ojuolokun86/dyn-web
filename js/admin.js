@@ -265,7 +265,29 @@ function setupEventListeners() {
     document.getElementById('contenderVideos')?.addEventListener('change', handleVideoSelect);
 
     // Analytics
-    document.getElementById('analyticsEventSelect')?.addEventListener('change', loadPointRanking);
+    document.getElementById('analyticsEventSelect')?.addEventListener('change', () => {
+        updateAnalyticsPosterAvailability();
+        loadPointRanking();
+    });
+    document.getElementById('downloadSeasonPosterBtn')?.addEventListener('click', () =>
+        downloadAnalyticsPoster('season', 'branded')
+    );
+    document.getElementById('downloadAiSeasonPosterBtn')?.addEventListener('click', () =>
+        downloadAnalyticsPoster('season', 'ai')
+    );
+    document.getElementById('downloadWinnerPosterBtn')?.addEventListener('click', () =>
+        downloadAnalyticsPoster('winner', 'ai')
+    );
+    document.getElementById('contenderPosterEventSelect')?.addEventListener('change', () => updateContenderPosterAvailability());
+    document.getElementById('downloadContenderSeasonPosterBtn')?.addEventListener('click', () =>
+        downloadContenderPoster('season', 'branded')
+    );
+    document.getElementById('downloadContenderAiSeasonPosterBtn')?.addEventListener('click', () =>
+        downloadContenderPoster('season', 'ai')
+    );
+    document.getElementById('downloadContenderWinnerPosterBtn')?.addEventListener('click', () =>
+        downloadContenderPoster('winner', 'ai')
+    );
 }
 
 // Switch Dashboard Section
@@ -1427,7 +1449,9 @@ async function populateEventSelects() {
         
         if (result.success && result.data) {
             const events = result.data;
-            const eventOptions = events.map(e => `<option value="${escapeHtml(e.id)}">${escapeHtml(e.name)}</option>`).join('');
+            const eventOptions = events.map(e =>
+                `<option value="${escapeHtml(e.id)}" data-event-status="${escapeHtml(e.status || '')}" data-winner-id="${escapeHtml(e.winner_id || '')}">${escapeHtml(e.name)}</option>`
+            ).join('');
             
             const contenderSelect = document.getElementById('contenderEventSelect');
             const voteSelect = document.getElementById('voteEventSelect');
@@ -1435,6 +1459,7 @@ async function populateEventSelects() {
             const pointSelect = document.getElementById('pointEventSelect');
             const awardPointSelect = document.getElementById('awardPointEventSelect');
             const analyticsSelect = document.getElementById('analyticsEventSelect');
+            const contenderPosterSelect = document.getElementById('contenderPosterEventSelect');
             const editPointSelect = document.getElementById('editPointEventSelect');
 
             const replaceOptions = (select, placeholder) => {
@@ -1452,7 +1477,10 @@ async function populateEventSelects() {
             replaceOptions(pointSelect, '-- Choose an event --');
             replaceOptions(awardPointSelect, '-- Choose an event --');
             replaceOptions(analyticsSelect, '-- All Events --');
+            replaceOptions(contenderPosterSelect, '-- Choose an event --');
             replaceOptions(editPointSelect, '-- Choose an event --');
+            updateAnalyticsPosterAvailability();
+            updateContenderPosterAvailability();
         }
     } catch (error) {
         console.error('Error populating event selects:', error);
@@ -1954,6 +1982,7 @@ async function announceWinner(eventId, winnerId) {
         if (result.success) {
             alert('🎉 Winner announced!');
             loadEvents();
+            await populateEventSelects();
         } else {
             alert(`Error: ${result.error}`);
         }
@@ -2167,6 +2196,114 @@ function formatNumber(n) {
 
 let pointRankingRequestId = 0;
 
+function updateAnalyticsPosterAvailability(preserveStatus = false) {
+    updatePosterAvailability(
+        'analyticsEventSelect',
+        'analyticsPosterStatus',
+        'downloadSeasonPosterBtn',
+        'downloadAiSeasonPosterBtn',
+        'downloadWinnerPosterBtn',
+        preserveStatus
+    );
+}
+
+function updateContenderPosterAvailability(preserveStatus = false) {
+    updatePosterAvailability(
+        'contenderPosterEventSelect',
+        'contenderPosterStatus',
+        'downloadContenderSeasonPosterBtn',
+        'downloadContenderAiSeasonPosterBtn',
+        'downloadContenderWinnerPosterBtn',
+        preserveStatus
+    );
+}
+
+function updatePosterAvailability(selectId, statusId, seasonButtonId, aiSeasonButtonId, winnerButtonId, preserveStatus) {
+    const eventSelect = document.getElementById(selectId);
+    const status = document.getElementById(statusId);
+    const seasonButton = document.getElementById(seasonButtonId);
+    const aiSeasonButton = document.getElementById(aiSeasonButtonId);
+    const winnerButton = document.getElementById(winnerButtonId);
+    if (!eventSelect || !seasonButton || !aiSeasonButton || !winnerButton) return;
+
+    const selectedOption = eventSelect.selectedOptions[0];
+    const eventId = eventSelect.value;
+    const token = localStorage.getItem('adminToken');
+    const winnerAnnounced = selectedOption?.dataset.eventStatus === 'winner_announced' &&
+        Boolean(selectedOption.dataset.winnerId);
+
+    seasonButton.disabled = !eventId || !token;
+    aiSeasonButton.disabled = !eventId || !token;
+    winnerButton.hidden = !eventId || !winnerAnnounced;
+    winnerButton.style.display = winnerButton.hidden ? 'none' : '';
+    winnerButton.disabled = !eventId || !winnerAnnounced || !token;
+
+    if (preserveStatus || !status) return;
+    if (!eventId) {
+        status.textContent = 'Select one event to download its poster.';
+        return;
+    }
+    status.textContent = !token
+        ? 'Admin sign-in is required to download posters.'
+        : winnerAnnounced
+            ? 'The official winner has been announced. Download the winner-only poster or original contender photo.'
+            : 'The winner announcement poster will be available after an official winner is announced.';
+}
+
+async function downloadAnalyticsPoster(type, mode) {
+    await downloadAdminPoster(
+        'analyticsEventSelect',
+        'analyticsPosterStatus',
+        ['downloadSeasonPosterBtn', 'downloadAiSeasonPosterBtn', 'downloadWinnerPosterBtn'],
+        type,
+        mode,
+        updateAnalyticsPosterAvailability
+    );
+}
+
+async function downloadContenderPoster(type, mode) {
+    await downloadAdminPoster(
+        'contenderPosterEventSelect',
+        'contenderPosterStatus',
+        ['downloadContenderSeasonPosterBtn', 'downloadContenderAiSeasonPosterBtn', 'downloadContenderWinnerPosterBtn'],
+        type,
+        mode,
+        updateContenderPosterAvailability
+    );
+}
+
+async function downloadAdminPoster(selectId, statusId, buttonIds, type, mode, refreshAvailability) {
+    const eventId = document.getElementById(selectId)?.value;
+    const status = document.getElementById(statusId);
+    const posterButtons = buttonIds.map(id => document.getElementById(id)).filter(Boolean);
+    if (!eventId || !window.ContenderPoster) {
+        if (status) status.textContent = 'Choose an event before downloading its poster.';
+        return;
+    }
+
+    posterButtons.forEach(posterButton => { posterButton.disabled = true; });
+    if (status) status.textContent = type === 'winner'
+        ? 'Preparing the announced winner’s poster…'
+        : 'Preparing the season poster…';
+    try {
+        if (type === 'winner') {
+            await window.ContenderPoster.openWinnerPosterWorkflow(eventId);
+        } else {
+            await window.ContenderPoster.downloadEventPoster({
+                eventId,
+                type,
+                mode,
+                statusElement: status
+            });
+        }
+    } catch (error) {
+        console.error('Error creating admin event poster:', error);
+        if (status) status.textContent = error.message || 'Could not create the poster.';
+    } finally {
+        refreshAvailability(true);
+    }
+}
+
 // Load and display point ranking in Analytics
 async function loadPointRanking() {
     const eventId = document.getElementById('analyticsEventSelect').value;
@@ -2203,7 +2340,9 @@ async function loadPointRanking() {
         }
 
         const eventResults = await Promise.all(eventsToCheck.map(async event => {
-            const response = await fetch(`${API_BASE_URL}/events/${encodeURIComponent(event.id)}/contender-points-breakdown`);
+            const response = await fetch(`${API_BASE_URL}/events/${encodeURIComponent(event.id)}/contender-points-breakdown`, {
+                headers: { 'Authorization': `Bearer ${token}` }
+            });
             if (!response.ok) throw new Error(`Unable to load points for ${event.name || 'selected event'}`);
             const result = await response.json();
             if (!result.success || !Array.isArray(result.data)) {
@@ -2358,10 +2497,16 @@ async function filterAvailablePointTables() {
     try {
         // Only fetch awarded records for this contender. Do NOT re-write the entire point-table select,
         // instead disable already-awarded options so we preserve the current selection.
-        const recordsRes = await fetch(`${API_BASE_URL}/events/${eventId}/contenders/${contenderId}/point-records`);
+        const recordsRes = await fetch(`${API_BASE_URL}/events/${eventId}/contenders/${contenderId}/point-records`, {
+            headers: { Authorization: `Bearer ${localStorage.getItem('adminToken')}` }
+        });
+        if (!recordsRes.ok) throw new Error('Unable to load point records for this contender.');
         const recordsResult = await recordsRes.json();
+        if (!recordsResult.success || !Array.isArray(recordsResult.data)) {
+            throw new Error(recordsResult.error || 'Invalid point-records response.');
+        }
         console.debug('filterAvailablePointTables: awarded records', recordsResult);
-        const awardedRecords = (recordsResult.success && Array.isArray(recordsResult.data)) ? recordsResult.data : [];
+        const awardedRecords = recordsResult.data;
         const awardedPointTableIds = awardedRecords.map(r => r.point_table_id);
 
         // Preserve existing options and disable those already awarded
@@ -2451,10 +2596,16 @@ async function filterContendersByPointTable() {
         const allContenders = (contResult.success && Array.isArray(contResult.data)) ? contResult.data : [];
 
         // Fetch all awards for this point table
-        const awardsRes = await fetch(`${API_BASE_URL}/events/${eventId}/point-table/${pointTableId}/awards`);
+        const awardsRes = await fetch(`${API_BASE_URL}/events/${eventId}/point-table/${pointTableId}/awards`, {
+            headers: { Authorization: `Bearer ${localStorage.getItem('adminToken')}` }
+        });
+        if (!awardsRes.ok) throw new Error('Unable to load point-table awards.');
         const awardsResult = await awardsRes.json();
+        if (!awardsResult.success || !Array.isArray(awardsResult.data)) {
+            throw new Error(awardsResult.error || 'Invalid point-table awards response.');
+        }
         console.debug('filterContendersByPointTable: awards for table', awardsResult);
-        const existingAwards = (awardsResult.success && Array.isArray(awardsResult.data)) ? awardsResult.data : [];
+        const existingAwards = awardsResult.data;
         const awardedContenderIds = existingAwards.map(a => a.contender_id);
 
         // Filter contenders to exclude those already awarded
@@ -2468,6 +2619,7 @@ async function filterContendersByPointTable() {
         }
     } catch (err) {
         console.error('Error filtering contenders by point table:', err);
+        contenderSelect.innerHTML = `<option value="">Error loading awards: ${escapeHtml(err.message)}</option>`;
     }
 }
 
@@ -2526,20 +2678,30 @@ async function loadPointAwardsForEdit() {
         // Fetch awards (for all tables or specific table)
         let allAwards = [];
         if (pointTableId) {
-            const awardsRes = await fetch(`${API_BASE_URL}/events/${eventId}/point-table/${pointTableId}/awards`);
+            const awardsRes = await fetch(`${API_BASE_URL}/events/${eventId}/point-table/${pointTableId}/awards`, {
+                headers: { Authorization: `Bearer ${localStorage.getItem('adminToken')}` }
+            });
+            if (!awardsRes.ok) throw new Error('Unable to load point-table awards.');
             const awardsResult = await awardsRes.json();
-            allAwards = (awardsResult.success && Array.isArray(awardsResult.data)) ? awardsResult.data : [];
+            if (!awardsResult.success || !Array.isArray(awardsResult.data)) {
+                throw new Error(awardsResult.error || 'Invalid point-table awards response.');
+            }
+            allAwards = awardsResult.data;
         } else {
             // Get awards from all point tables
             for (const pt of pointTables) {
                 try {
-                    const awardsRes = await fetch(`${API_BASE_URL}/events/${eventId}/point-table/${pt.id}/awards`);
+                    const awardsRes = await fetch(`${API_BASE_URL}/events/${eventId}/point-table/${pt.id}/awards`, {
+                        headers: { Authorization: `Bearer ${localStorage.getItem('adminToken')}` }
+                    });
                     const awardsResult = await awardsRes.json();
-                    if (awardsResult.success && Array.isArray(awardsResult.data)) {
-                        allAwards = allAwards.concat(awardsResult.data.map(a => ({ ...a, point_table_title: pt.title })));
+                    if (!awardsRes.ok || !awardsResult.success || !Array.isArray(awardsResult.data)) {
+                        throw new Error(awardsResult.error || `Unable to load awards for ${pt.title}.`);
                     }
+                    allAwards = allAwards.concat(awardsResult.data.map(a => ({ ...a, point_table_title: pt.title })));
                 } catch (err) {
                     console.error('Error fetching awards for point table:', err);
+                    throw err;
                 }
             }
         }

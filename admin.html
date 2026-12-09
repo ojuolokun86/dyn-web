@@ -7,7 +7,7 @@
     <title>Admin Dashboard - Event Creation</title>
     <link rel="icon" type="image/png" href="assets/images/sitelogo.png">
     <link rel="apple-touch-icon" href="assets/images/sitelogo.png">
-    <link rel="stylesheet" href="css/admin-dashboard.css">
+    <link rel="stylesheet" href="css/admin-dashboard.css?v=winner-poster-no-ai">
     <link rel="stylesheet" href="css/mobile-responsive.css">
 </head>
 <body>
@@ -350,6 +350,26 @@
                     <button class="btn btn-primary" onclick="toggleForm('contender-form')">+ Add New</button>
                 </div>
 
+                <div class="analytics-card" style="margin-bottom:20px;">
+                    <h3>Download Contender Posters</h3>
+                    <p>Download a poster showing all event contenders, including points and trophy achievements.</p>
+                    <div class="form-row">
+                        <div class="form-group">
+                            <label for="contenderPosterEventSelect">Select Event</label>
+                            <select id="contenderPosterEventSelect" class="form-control">
+                                <option value="">-- Choose an event --</option>
+                            </select>
+                        </div>
+                        <div class="form-group" style="display:flex; align-items:flex-end; flex-wrap:wrap; gap:10px;">
+                            <button type="button" class="btn btn-primary" id="downloadContenderSeasonPosterBtn" disabled>Download All Contenders Poster</button>
+                            <button type="button" class="btn btn-secondary" id="downloadContenderAiSeasonPosterBtn" disabled>AI Background · All Contenders</button>
+                            <button type="button" class="btn btn-primary" id="downloadContenderWinnerPosterBtn" hidden disabled>Download Winner Poster</button>
+                        </div>
+                    </div>
+                    <p style="font-size:12px; color:#8a5a00; margin:4px 0 0;">The winner poster uses only the announced winner’s original photo and event trophy achievements. It is composed in your browser; no image is sent to an AI service.</p>
+                    <p id="contenderPosterStatus" role="status" aria-live="polite" style="margin:10px 0 0;"></p>
+                </div>
+
                 <div id="contender-form" class="form-card hidden">
                     <div id="contenderMessage"></div>
                     <form id="contenderForm">
@@ -520,6 +540,18 @@
                     <select id="analyticsEventSelect" class="form-control">
                         <option value="">-- All Events --</option>
                     </select>
+                </div>
+
+                <div class="analytics-card" style="margin-bottom:20px;">
+                    <h3>Download Event Posters</h3>
+                    <p>Download the poster for all event contenders, including points and trophy achievements.</p>
+                    <div style="display:flex; flex-wrap:wrap; gap:10px;">
+                        <button type="button" class="btn btn-primary" id="downloadSeasonPosterBtn" disabled>Download All Contenders Poster</button>
+                        <button type="button" class="btn btn-secondary" id="downloadAiSeasonPosterBtn" disabled>AI Background · All Contenders</button>
+                        <button type="button" class="btn btn-primary" id="downloadWinnerPosterBtn" hidden disabled>Download Winner Poster</button>
+                    </div>
+                    <p style="font-size:12px; color:#8a5a00; margin:12px 0 0;">The winner poster uses only the announced winner’s original photo and event trophy achievements. It is composed in your browser; no image is sent to an AI service.</p>
+                    <p id="analyticsPosterStatus" role="status" aria-live="polite" style="margin:10px 0 0;"></p>
                 </div>
 
                 <div class="analytics-container">
@@ -848,9 +880,46 @@
         </main>
     </div>
 
+    <div id="winnerPosterWorkflow" class="winner-poster-modal" hidden role="dialog" aria-modal="true" aria-labelledby="winnerPosterTitle" tabindex="-1">
+        <div class="winner-poster-dialog">
+            <header class="winner-poster-header">
+                <div>
+                    <p class="winner-poster-eyebrow">ANNOUNCED EVENT WINNER</p>
+                    <h2 id="winnerPosterTitle">Ballon d’Or Winner Poster</h2>
+                    <p id="winnerPosterDetails">Load the announced winner to begin.</p>
+                </div>
+                <button type="button" class="winner-poster-close" id="winnerPosterCloseBtn" aria-label="Close winner poster workflow">×</button>
+            </header>
+
+            <p class="winner-poster-privacy">
+                This poster features only the event’s announced winner, their original contender photo, the community logo, and trophies recorded for this event. No AI image editing is used. Your all-contenders poster remains available separately.
+            </p>
+
+            <div class="winner-poster-previews">
+                <figure>
+                    <figcaption>Original contender photo</figcaption>
+                    <img id="winnerPosterOriginalPreview" alt="Official winner original contender photo" hidden>
+                    <p id="winnerPosterOriginalPlaceholder">Loading official winner photo…</p>
+                </figure>
+                <figure>
+                    <figcaption>Winner poster preview</figcaption>
+                    <img id="winnerPosterFinalImage" alt="Downloadable poster for the announced event winner" hidden>
+                    <p id="winnerPosterFinalPlaceholder">Preparing the winner poster…</p>
+                </figure>
+            </div>
+
+            <p id="winnerPosterWorkflowStatus" role="status" aria-live="polite"></p>
+            <div class="winner-poster-actions">
+                <button type="button" class="btn btn-secondary" id="winnerPosterOriginalDownloadBtn" disabled>Download Original Winner Photo</button>
+                <button type="button" class="btn btn-primary" id="winnerPosterDownloadBtn" disabled>Download Winner Poster</button>
+            </div>
+        </div>
+    </div>
+
     <script src="js/api-config.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js/dist/umd/supabase.min.js"></script>
     <script src="js/team-search.js"></script>
+    <script src="js/contender-poster.js?v=winner-poster-no-ai"></script>
     <script src="js/admin.js"></script>
 </body>
 </html>
